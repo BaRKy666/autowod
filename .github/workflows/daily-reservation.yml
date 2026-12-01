@@ -33,7 +33,7 @@ jobs:
     name: Book Workout Session
     runs-on: ubuntu-latest
     # Long enough to cover the wait for BOOKING_TIME plus the booking itself.
-    timeout-minutes: 330
+    timeout-minutes: 420
 
     steps:
       - name: 📥 Get latest code
