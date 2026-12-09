@@ -7,6 +7,7 @@ import {
   WeekDay,
 } from '../types';
 import { availableDays } from '../config';
+import { solveCaptchaFlow } from './captcha';
 
 const VALID_BUTTON_STATES = [
   'Entrenar',
@@ -31,17 +32,17 @@ export async function goToReservations(page: Page): Promise<void> {
   const todayInSeconds = Math.floor(today.getTime() / 1000);
   const currentUrl = page.url();
   const currentDomain = new URL(currentUrl).origin;
-  await page.goto(`${currentDomain}/athlete/reservas.aspx?t=${todayInSeconds}`, {
-    waitUntil: 'domcontentloaded',
-  });
+  const targetUrl = `${currentDomain}/athlete/reservas.aspx?t=${todayInSeconds}`;
 
-  // Esperar a que pase el escudo de Cloudflare ("Just a moment...") si aparece
+  await solveCaptchaFlow(page, targetUrl);
+
+  // Esperar a que desaparezca "Just a moment..." si Cloudflare sigue validando
   await page
     .waitForFunction(
       () =>
         !document.title.toLowerCase().includes('just a moment') &&
         !document.title.toLowerCase().includes('un momento'),
-      { timeout: 45000 }
+      { timeout: 30000 }
     )
     .catch(() => {});
 
