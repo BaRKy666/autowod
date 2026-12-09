@@ -32,8 +32,27 @@ export async function goToReservations(page: Page): Promise<void> {
   const currentUrl = page.url();
   const currentDomain = new URL(currentUrl).origin;
   await page.goto(`${currentDomain}/athlete/reservas.aspx?t=${todayInSeconds}`, {
-    waitUntil: 'networkidle2',
+    waitUntil: 'domcontentloaded',
   });
+
+  // Esperar a que pase el escudo de Cloudflare ("Just a moment...") si aparece
+  await page
+    .waitForFunction(
+      () =>
+        !document.title.toLowerCase().includes('just a moment') &&
+        !document.title.toLowerCase().includes('un momento'),
+      { timeout: 45000 }
+    )
+    .catch(() => {});
+
+  // Esperar a que cargue el calendario real de reservas
+  await page
+    .waitForSelector('a.next, div[data-magellan-destination]', {
+      timeout: 20000,
+    })
+    .catch(() => {});
+
+  // Cerrar posibles avisos emergentes del box
   await page.keyboard.press('Escape').catch(() => {});
   await page
     .evaluate(() => {
@@ -49,6 +68,7 @@ export async function goToReservations(page: Page): Promise<void> {
       }
     })
     .catch(() => {});
+
   console.log(
     'Título pantalla reservas:',
     await page.title(),
@@ -71,7 +91,7 @@ export function getReservationKey(time: string): string {
 }
 
 export async function goToNextDay(page: Page): Promise<void> {
-  await page.waitForSelector('a.next');
+  await page.waitForSelector('a.next', { timeout: 20000 });
   await page.click('a.next');
   await page.waitForNetworkIdle({ timeout: 5000 }).catch(() => {});
 }
