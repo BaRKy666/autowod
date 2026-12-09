@@ -3,13 +3,12 @@ run-name: "🏋️ AutoWOD – ${{ github.event_name == 'workflow_dispatch' && '
 
 on:
   schedule:
-    # GitHub's scheduler is a best-effort queue: over September 2026 these runs
-    # started 113-177 minutes after their cron time, and the lag keeps growing.
-    # So we fire hours early and the job sleeps until the exact booking time
-    # (BOOKING_TIME, Europe/Madrid — DST included).
-    - cron: '0 0 * * *'
-    - cron: '0 2 * * *'
-    - cron: '0 8 * * *'
+    # GitHub's scheduler is a best-effort queue, and GitHub enforces a hard
+    # 6-hour (360 min) execution limit per job. Firing at 05:00 and 07:00 UTC
+    # keeps the wait well under 6 hours before 12:00 UTC (13:00 Europe/Madrid)
+    # while absorbing up to 5-7 hours of queue lag.
+    - cron: '0 5 * * *'
+    - cron: '0 7 * * *'
 
   # Run it manually from the Actions tab whenever you need to.
   # Useful when your gym opens the whole week at once — trigger once and
@@ -32,8 +31,8 @@ jobs:
   book-session:
     name: Book Workout Session
     runs-on: ubuntu-latest
-    # Long enough to cover the wait for BOOKING_TIME plus the booking itself.
-    timeout-minutes: 420
+    # Maximum allowed by GitHub Actions (6 hours).
+    timeout-minutes: 360
 
     steps:
       - name: 📥 Get latest code
