@@ -7,7 +7,6 @@ import {
   WeekDay,
 } from '../types';
 import { availableDays } from '../config';
-import { solveCaptchaFlow } from './captcha';
 
 const VALID_BUTTON_STATES = [
   'Entrenar',
@@ -26,17 +25,41 @@ export function parsePreferenceValue(value: string | null): {
   return { time: time.trim() || null, className: className?.trim() || null };
 }
 
-export async function goToReservations(page: Page): Promise<void> {
+function getTodaySeconds(): number {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
-  const todayInSeconds = Math.floor(today.getTime() / 1000);
+  return Math.floor(today.getTime() / 1000);
+}
+
+function getTimestampSecondsFromUrl(url: string): number {
+  const match = url.match(/[?&]t=(\d+)/);
+  return match ? Number(match[1]) : getTodaySeconds();
+}
+
+export async function goToReservations(page: Page): Promise<void> {
+  const todayInSeconds = getTodaySeconds();
   const currentUrl = page.url();
   const currentDomain = new URL(currentUrl).origin;
   const targetUrl = `${currentDomain}/athlete/reservas.aspx?t=${todayInSeconds}`;
 
-  await solveCaptchaFlow(page, targetUrl);
+  // Pausa breve y clic humano en el enlace de Reservar clases si está visible
+  await new Promise(r => setTimeout(r, 1500));
+  const reservasLink = await page.$('a[href*="reservas.aspx"]');
 
-  // Esperar a que desaparezca "Just a moment..." si Cloudflare sigue validando
+  if (reservasLink) {
+    console.log('Pulsando enlace "Reservar clases" del menú...');
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}),
+      reservasLink.click(),
+    ]);
+  } else {
+    await page.goto(targetUrl, {
+      waitUntil: 'domcontentloaded',
+      referer: currentUrl,
+    });
+  }
+
+  // Esperar hasta 30s por si Cloudflare hace su comprobación automática
   await page
     .waitForFunction(
       () =>
@@ -46,7 +69,18 @@ export async function goToReservations(page: Page): Promise<void> {
     )
     .catch(() => {});
 
-  // Esperar a que cargue el calendario real de reservas
+  // Si llegamos a reservas sin el parámetro ?t=, cargamos la fecha de hoy
+  if (
+    page.url().includes('reservas.aspx') &&
+    !page.url().includes('t=') &&
+    !(await page.title()).toLowerCase().includes('just a moment')
+  ) {
+    await page.goto(targetUrl, {
+      waitUntil: 'domcontentloaded',
+      referer: page.url(),
+    });
+  }
+
   await page
     .waitForSelector('a.next, div[data-magellan-destination]', {
       timeout: 20000,
@@ -98,27 +132,25 @@ export async function goToNextDay(page: Page): Promise<void> {
 }
 
 export async function getWeekDayFromUrl(page: Page): Promise<string> {
-  const url = await page.url();
-  const weekDayInSeconds = url.split('=')[1];
-  const weekDay = new Date(Number(weekDayInSeconds) * 1000);
+  const weekDayInSeconds = getTimestampSecondsFromUrl(page.url());
+  const weekDay = new Date(weekDayInSeconds * 1000);
   return weekDay
     .toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
     .toLocaleLowerCase();
 }
 
 export async function getDateFromUrl(page: Page): Promise<string> {
-  const url = await page.url();
-  const weekDayInSeconds = url.split('=')[1];
+  const weekDayInSeconds = getTimestampSecondsFromUrl(page.url());
   return Intl.DateTimeFormat('en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
-  }).format(new Date(Number(weekDayInSeconds) * 1000));
+  }).format(new Date(weekDayInSeconds * 1000));
 }
 
 export function getISODateFromUrl(page: Page): string {
-  const seconds = page.url().split('=')[1];
-  return new Date(Number(seconds) * 1000).toISOString().split('T')[0];
+  const seconds = getTimestampSecondsFromUrl(page.url());
+  return new Date(seconds * 1000).toISOString().split('T')[0];
 }
 
 async function findReservationButton(
