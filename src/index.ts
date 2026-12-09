@@ -1,7 +1,6 @@
 import { launch } from 'puppeteer';
 import { login } from './services/auth';
 import { goToReservations, processReservations } from './services/reservation';
-import { solveCaptchaFlow } from './services/captcha';
 import {
   allDatesCovered,
   getUpcomingBookableDates,
@@ -58,6 +57,7 @@ async function main() {
       '--no-sandbox',
       '--disable-setuid-sandbox',
       '--disable-blink-features=AutomationControlled',
+      '--lang=es-ES,es',
       '--window-size=1280,720',
     ],
   });
@@ -67,21 +67,20 @@ async function main() {
     const page = await browser.newPage();
     await page.evaluateOnNewDocument(() => {
       Object.defineProperty(navigator, 'webdriver', { get: () => false });
+      Object.defineProperty(navigator, 'languages', {
+        get: () => ['es-ES', 'es', 'en'],
+      });
     });
     await page.setViewport({ width: 1280, height: 720 });
-    await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-    );
+    await page.setExtraHTTPHeaders({
+      'Accept-Language': 'es-ES,es;q=0.9',
+    });
+
+    const rawUserAgent = await browser.userAgent();
+    await page.setUserAgent(rawUserAgent.replace('HeadlessChrome', 'Chrome'));
 
     const loginUrl = `${baseUrl}/account/login.aspx`;
-
-    if (isCI) {
-      console.log('Starting captcha flow...');
-      await solveCaptchaFlow(page, loginUrl);
-    } else {
-      console.log('Skipping captcha flow (local dev)...');
-      await page.goto(loginUrl);
-    }
+    await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
 
     console.log('Logging in...');
     await login(page, email, password);
