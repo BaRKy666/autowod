@@ -54,15 +54,23 @@ async function main() {
   const browser = await launch({
     headless: isCI,
     slowMo: isCI ? 0 : 50,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-blink-features=AutomationControlled',
+      '--window-size=1280,720',
+    ],
   });
 
   try {
     console.log('Creating new page...');
     const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false });
+    });
     await page.setViewport({ width: 1280, height: 720 });
     await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
     );
 
     const loginUrl = `${baseUrl}/account/login.aspx`;
@@ -83,7 +91,12 @@ async function main() {
 
     console.log('Processing reservations...');
     const dayResults = await processReservations(page, reservationsPreferences);
-    saveState(updateState(state, dayResults.map(({ result }) => ({ date: result.date, result }))));
+    saveState(
+      updateState(
+        state,
+        dayResults.map(({ result }) => ({ date: result.date, result }))
+      )
+    );
   } catch (error) {
     console.error(
       'Error in the script:',
