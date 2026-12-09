@@ -31,7 +31,30 @@ export async function goToReservations(page: Page): Promise<void> {
   const todayInSeconds = Math.floor(today.getTime() / 1000);
   const currentUrl = page.url();
   const currentDomain = new URL(currentUrl).origin;
-  await page.goto(`${currentDomain}/athlete/reservas.aspx?t=${todayInSeconds}`);
+  await page.goto(`${currentDomain}/athlete/reservas.aspx?t=${todayInSeconds}`, {
+    waitUntil: 'networkidle2',
+  });
+  await page.keyboard.press('Escape').catch(() => {});
+  await page
+    .evaluate(() => {
+      const keywords = ['aceptar', 'entendido', 'cerrar', 'ok'];
+      const btns = Array.from(
+        document.querySelectorAll('button, a.button, input[type="button"]')
+      );
+      for (const b of btns) {
+        const txt = (b.textContent || (b as HTMLInputElement).value || '')
+          .trim()
+          .toLowerCase();
+        if (keywords.includes(txt)) (b as HTMLElement).click();
+      }
+    })
+    .catch(() => {});
+  console.log(
+    'Título pantalla reservas:',
+    await page.title(),
+    '| URL real:',
+    page.url()
+  );
 }
 
 export async function getReservationState(
